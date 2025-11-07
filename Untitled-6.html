@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>VaultX — Offline Sync (No Server)</title>
+<style>
+:root{--blue:#003366;--accent:#FFC300}
+*{box-sizing:border-box}body{font-family:Inter,system-ui,Arial,sans-serif;margin:0;background:#f4f7f9;color:#111}
+.header{background:var(--blue);color:#fff;padding:12px 16px;display:flex;align-items:center;justify-content:space-between}
+.header h1{margin:0;font-size:17px;color:var(--accent)}
+.btn{background:#0b74de;color:#fff;border:0;padding:8px 10px;border-radius:8px;cursor:pointer;font-weight:600}
+.btn.secondary{background:#6c757d}
+.btn.warn{background:#e74c3c}
+.container{max-width:1100px;margin:16px auto;padding:0 12px}
+.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:12px;box-shadow:0 6px 20px rgba(0,0,0,0.05)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.input,select,textarea{padding:8px;border:1px solid #d7dbdf;border-radius:8px;font-size:14px}
+textarea{min-height:120px;resize:vertical;width:100%}
+.table{width:100%;border-collapse:collapse}
+.table th,.table td{border:1px solid #e9eef3;padding:8px;text-align:left;font-size:13px}
+.table th{background:#f1f5f9}
+.pill{display:inline-block;padding:6px 8px;border-radius:999px;background:#eef5ff;color:#003366;font-weight:700;font-size:13px}
+.small{font-size:13px;color:#666}
+.hidden{display:none}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;background:#003366;color:#fff;padding:8px 12px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,0.2)}
+.loginOverlay{position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:50}
+.loginCard{background:#fff;padding:22px;border-radius:12px;width:380px;box-shadow:0 12px 40px rgba(0,0,0,0.3);text-align:center}
+.loginCard input{width:100%;padding:10px;margin:8px 0;border-radius:8px;border:1px solid #d7dbdf}
+.logoutBtn{background:#e74c3c;color:#fff;border:0;padding:6px 10px;border-radius:8px;cursor:pointer}
+@media(max-width:800px){ .row{flex-direction:column} }
+</style>
+</head>
+<body>
+
+<!-- Login overlay -->
+<div id="loginOverlay" class="loginOverlay" aria-hidden="false">
+  <div class="loginCard">
+    <h2 style="color:var(--blue);margin:0 0 10px 0">VaultX — Login</h2>
+    <input id="loginUser" placeholder="Username (A&R MGM)" autocomplete="off" />
+    <input id="loginPass" type="password" placeholder="Password (hacktonteam)" />
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+      <button id="loginBtn" class="btn">Login</button>
+      <button id="demoBtn" class="btn secondary">Demo</button>
+    </div>
+    <div style="font-size:13px;color:#666;margin-top:8px">Username: <b>A&amp;R MGM</b> · Password: <b>hacktonteam</b></div>
+    <div id="loginError" style="color:#b02a37;margin-top:8px;font-weight:700"></div>
+  </div>
+</div>
+
+<!-- Main header -->
+<header id="mainHeader" class="header hidden" aria-hidden="true">
+  <h1>VaultX — Offline Sync</h1>
+  <div style="display:flex;gap:8px;align-items:center">
+    <button id="newBtn" class="btn secondary">New</button>
+    <button id="openBtn" class="btn">Open</button>
+    <button id="saveBtn" class="btn">Save</button>
+    <button id="exportBtn" class="btn secondary">Export</button>
+    <button id="importBtn" class="btn secondary">Import</button>
+    <button id="clearBtn" class="btn warn">Clear</button>
+    <button id="logoutBtn" class="logoutBtn" style="margin-left:8px">Logout</button>
+  </div>
+</header>
+
+<main id="mainApp" class="container hidden" aria-hidden="true">
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <strong id="filenameLabel" class="small">No file opened</strong>
+        <div class="small">Auto-poll interval: <span id="pollIntervalLabel">5s</span></div>
+      </div>
+      <div class="small">Sync method: <span id="syncMethodLabel">File-Polling (no server)</span></div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Add transaction and notes">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div>
+        <h3 style="margin:0 0 8px 0">Add Transaction</h3>
+        <div class="row">
+          <select id="name" class="input">
+            <option value="">Select Name</option>
+            <option>Manpreet Kaur</option><option>Kumudavalli Kunigalkar</option>
+            <option>Sakshi Chavan</option><option>Madhuri Giri</option>
+            <option>Amar Barse</option><option>Shubham Munde</option>
+            <option>Omkar Gatlewar</option><option>Omkar Bijamwar</option>
+          </select>
+          <select id="reason" class="input">
+            <option value="">Select Reason</option>
+            <option>Dare fine (500₹)</option>
+            <option>Indiscipline in group meeting (50₹)</option>
+            <option>Hackathon money (10%)</option>
+            <option>Loan repay to bank</option>
+            <option>Loan by a member</option>
+            <option>Group expenditure</option>
+          </select>
+          <input id="amount" class="input" type="number" placeholder="Base Amount (₹)" />
+        </div>
+
+        <div id="loanRow" class="row hidden" style="margin-top:8px;align-items:center">
+          <select id="duration" class="input">
+            <option value="">Duration</option><option>3 days</option><option>1 week</option><option>2 weeks</option>
+            <option>3 weeks</option><option>4 weeks</option>
+          </select>
+          <div id="calcOut" class="pill">Total: ₹0</div>
+        </div>
+
+        <div style="margin-top:10px" class="row">
+          <button id="addBtn" class="btn">Add Transaction</button>
+          <div class="small" style="align-self:center;color:#666">Auto-saves & polls remote file</div>
+        </div>
+      </div>
+
+      <div>
+        <h3 style="margin:0 0 8px 0">Notes</h3>
+        <textarea id="notes" placeholder="Team notes, reminders..."></textarea>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+          <button id="saveNotesBtn" class="btn secondary">Save Notes</button>
+          <span id="status" class="small" style="margin-left:6px;color:#2b7a2b"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3 style="margin:0 0 8px 0">Transactions</h3>
+    <table class="table" id="entriesTable">
+      <thead><tr><th>Name</th><th>Date</th><th>Time</th><th>Base</th><th>Reason</th><th>Due</th><th>Action / Total</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="card" style="display:flex;justify-content:space-between;align-items:center">
+    <div>
+      <strong id="balanceText">Total Balance: ₹0.00</strong>
+      <div class="small" id="activeCount">Active Transactions: 0</div>
+    </div>
+    <div class="small">Version: offline-sync-v1</div>
+  </section>
+</main>
+
+<input type="file" id="fileInput" accept="application/json" class="hidden" />
+
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<script>
+/* VaultX offline-sync (no server).
+   Key idea:
+   - Everyone OPENs the SAME JSON file (from a shared folder or network drive).
+   - App holds a FileSystemFileHandle (fileHandle).
+   - App polls fileHandle.getFile() every POLL_MS and detects lastModified changes.
+   - On remote change: merge transactions (by unique id), update notes (last-writer-wins), and notify user.
+   - On save: write fileHandle (if available) or download (fallback).
+*/
+
+const USERNAME = "A&R MGM", PASSWORD = "hacktonteam";
+
+// UI refs
+const loginOverlay = document.getElementById('loginOverlay');
+const loginUser = document.getElementById('loginUser');
+const loginPass = document.getElementById('loginPass');
+const loginBtn = document.getElementById('loginBtn');
+const demoBtn = document.getElementById('demoBtn');
+const loginError = document.getElementById('loginError');
+
+const mainHeader = document.getElementById('mainHeader');
+const mainApp = document.getElementById('mainApp');
+const filenameLabel = document.getElementById('filenameLabel');
+const syncMethodLabel = document.getElementById('syncMethodLabel');
+const pollIntervalLabel = document.getElementById('pollIntervalLabel');
+
+const newBtn = document.getElementById('newBtn');
+const openBtn = document.getElementById('openBtn');
+const saveBtn = document.getElementById('saveBtn');
+const exportBtn = document.getElementById('exportBtn');
+const importBtn = document.getElementById('importBtn');
+const clearBtn = document.getElementById('clearBtn');
+const logoutBtn = document.getElementById('logoutBtn');
+
+const addBtn = document.getElementById('addBtn');
+const saveNotesBtn = document.getElementById('saveNotesBtn');
+
+const nameEl = document.getElementById('name');
+const reasonEl = document.getElementById('reason');
+const amountEl = document.getElementById('amount');
+const durationEl = document.getElementById('duration');
+const loanRow = document.getElementById('loanRow');
+const calcOut = document.getElementById('calcOut');
+
+const notesEl = document.getElementById('notes');
+const statusEl = document.getElementById('status');
+
+const entriesTableBody = document.querySelector('#entriesTable tbody');
+const balanceText = document.getElementById('balanceText');
+const activeCount = document.getElementById('activeCount');
+
+const fileInput = document.getElementById('fileInput');
+const toast = document.getElementById('toast');
+
+// State
+let state = { entries: [], notes: "" };
+let fileHandle = null;
+let lastKnownFileModified = 0;
+let pollTimer = null;
+const POLL_MS = 5000; // poll every 5s
+pollIntervalLabel.textContent = `${POLL_MS/1000}s`;
+
+// FS API available?
+const hasFS = 'showOpenFilePicker' in window && 'showSaveFilePicker' in window;
+syncMethodLabel.textContent = hasFS ? "File-Polling (FS API)" : "File-Polling (fallback download)";
+
+// ROI map
+const ROIS = {
+  "3 days": { roi: 0, days: 3 },
+  "1 week": { roi: 0.02, days: 7 },
+  "2 weeks": { roi: 0.04, days: 14 },
+  "3 weeks": { roi: 0.06, days: 21 },
+  "4 weeks": { roi: 0.08, days: 28 }
+};
+
+// Helpers
+function showToast(msg, t=2200){
+  toast.textContent = msg;
+  toast.classList.remove('hidden');
+  setTimeout(()=> { toast.classList.add('hidden'); }, t);
+}
+function showStatus(msg, ok=true){ statusEl.textContent = msg; statusEl.style.color = ok?'#2b7a2b':'#b02a37'; if(msg) setTimeout(()=> { if(statusEl.textContent===msg) statusEl.textContent=''; },1800); }
+function normalize(s){ return { entries: Array.isArray(s.entries)?s.entries:[], notes: typeof s.notes==='string'?s.notes:(s.notes??'') }; }
+function escapeHtml(s){ if(!s) return ''; return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// File operations (FS API)
+async function openFilePicker(){
+  try{
+    const [handle] = await window.showOpenFilePicker({ types:[{ description:'JSON', accept:{'application/json':['.json']} }], multiple:false });
+    fileHandle = handle;
+    filenameLabel.textContent = handle.name;
+    await readFileIntoState(); // sets lastKnownFileModified
+    startPolling();
+    showToast("Opened file");
+  }catch(e){
+    console.log("open cancelled", e);
+  }
+}
+
+async function readFileIntoState(){
+  if(!fileHandle) return;
+  const file = await fileHandle.getFile();
+  lastKnownFileModified = file.lastModified || Date.now();
+  const txt = await file.text();
+  try{
+    const parsed = JSON.parse(txt || '{}');
+    state = normalize(parsed);
+    saveToLocalStorage(); // update fallback
+    render();
+  }catch(e){
+    alert("File parse error. Is this a valid JSON?");
+    console.error(e);
+  }
+}
+
+async function saveFileToDisk(){
+  if(!fileHandle && hasFS){
+    // ask user to pick save location
+    try{
+      fileHandle = await window.showSaveFilePicker({ suggestedName:'vaultx-data.json', types:[{ description:'JSON', accept:{'application/json':['.json']} }] });
+      filenameLabel.textContent = fileHandle.name;
+    }catch(e){
+      console.log("save cancelled", e);
+      return;
+    }
+  }
+  if(fileHandle){
+    try{
+      const writable = await fileHandle.createWritable();
+      await writable.write(JSON.stringify(state, null, 2));
+      await writable.close();
+      // update lastKnownFileModified
+      const f = await fileHandle.getFile();
+      lastKnownFileModified = f.lastModified || Date.now();
+      showToast("Saved to shared file ✅");
+    }catch(e){
+      console.error("Save to file failed", e);
+      showStatus("Save failed", false);
+    }
+  } else {
+    // fallback: download JSON
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type:'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `vaultx-data-${new Date().toISOString().slice(0,10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    showToast("Downloaded JSON (no FS API)");
+  }
+  saveToLocalStorage();
+}
+
+// Polling: check file lastModified and reload if changed
+async function pollFile(){
+  if(!fileHandle) return;
+  try{
+    const f = await fileHandle.getFile();
+    if((f.lastModified || 0) > lastKnownFileModified){
+      // remote changed
+      lastKnownFileModified = f.lastModified;
+      const txt = await f.text();
+      let remote;
+      try{ remote = normalize(JSON.parse(txt || '{}')); } catch(e){ console.error("remote parse fail", e); return; }
+      // Merge strategy:
+      // - Transactions: union by id (keep both); if ids clash, remote wins.
+      // - Notes: last-writer-wins (remote wins).
+      const merged = { entries: [], notes: state.notes };
+      // map existing entries by id
+      const map = new Map();
+      (state.entries||[]).forEach(e=> map.set(e.id, e));
+      (remote.entries||[]).forEach(e => map.set(e.id, e)); // remote overwrites same id
+      // produce sorted by date/time insertion: keep remote newest first (we'll sort by id descending)
+      merged.entries = Array.from(map.values()).sort((a,b)=>b.id - a.id);
+      // notes: choose remote (simple)
+      merged.notes = remote.notes || state.notes;
+      // If user has unsaved local changes? we detect by comparing local last saved time vs lastKnownFileModified:
+      // For simplicity: always merge transactions and adopt remote notes. But if you have unsaved edits in notes textarea that differ from state.notes, prompt.
+      const localNotesDirty = notesEl.value !== (state.notes || "");
+      state = merged;
+      saveToLocalStorage();
+      render();
+      if(localNotesDirty){
+        // prompt user: remote changed but you have unsaved notes
+        if(confirm("Remote file updated but you have unsaved notes in the editor. Accept remote notes? (Cancel to keep your local notes)")){
+          notesEl.value = state.notes;
+        } else {
+          // keep local notes -> set state.notes to textarea and save file (local wins)
+          state.notes = notesEl.value;
+          await saveFileToDisk();
+        }
+      }
+      showToast("Updated from shared file");
+    }
+  }catch(e){
+    console.error("poll error", e);
+    // if fileHandle becomes invalid (e.g., file moved), stop polling
+  }
+}
+
+function startPolling(){
+  if(pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(()=>{ pollFile().catch(()=>{}); }, POLL_MS);
+}
+
+// LocalStorage fallback
+function saveToLocalStorage(){ try{ localStorage.setItem('vaultx-offline', JSON.stringify(state)); }catch(e){ console.warn(e); } }
+function loadFromLocalStorage(){ try{ const raw = localStorage.getItem('vaultx-offline'); if(raw) state = normalize(JSON.parse(raw)); }catch(e){ console.warn(e); } }
+
+// Application logic
+function addTransaction(){
+  const name = nameEl.value.trim();
+  const reason = reasonEl.value;
+  const base = parseFloat(amountEl.value);
+  if(!name || !reason) return alert("Select name & reason");
+  if(!(base>0)) return alert("Enter valid amount");
+
+  let total = base, due = "";
+  if(reason === "Loan by a member"){
+    const conf = ROIS[durationEl.value];
+    if(!conf) return alert("Choose duration");
+    total = +(base*(1+conf.roi)).toFixed(2);
+    due = new Date(Date.now() + conf.days*864e5).toLocaleDateString('en-IN');
+  }
+
+  const entry = {
+    id: Date.now(), // unique numeric id
+    name, date: new Date().toLocaleDateString('en-IN'),
+    time: new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),
+    base, reason, due, total, status: reason === "Loan by a member" ? "Open" : "Recorded"
+  };
+
+  state.entries.unshift(entry);
+  // auto save to shared file if opened; otherwise to localStorage
+  saveToLocalStorage();
+  if(fileHandle) saveFileToDisk();
+  render();
+  showStatus("Added ✓");
+  // reset
+  nameEl.selectedIndex = 0; reasonEl.selectedIndex = 0; amountEl.value = ""; durationEl.selectedIndex = 0; loanRow.classList.add('hidden'); calcOut.textContent = "Total: ₹0";
+}
+
+function repayEntry(id){
+  const i = state.entries.findIndex(e=>e.id === id);
+  if(i<0) return;
+  const e = state.entries[i];
+  if(!confirm(`Repayment ₹${(e.total||e.base).toFixed(2)} by ${e.name}?`)) return;
+  state.entries.splice(i,1);
+  const now = new Date();
+  state.entries.unshift({ id: Date.now(), name: e.name, date: now.toLocaleDateString('en-IN'), time: now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}), base: e.total || e.base, reason: "Loan repay to bank", due: "", total: e.total || e.base, status: "Closed" });
+  saveToLocalStorage();
+  if(fileHandle) saveFileToDisk();
+  render();
+  showStatus("Repayment recorded ✓");
+}
+
+function render(){
+  notesEl.value = state.notes || "";
+  entriesTableBody.innerHTML = "";
+  (state.entries||[]).forEach(e=>{
+    const tr = document.createElement('tr');
+    const action = (e.reason==="Loan by a member" && e.status==="Open") ? `<button onclick="repayEntry(${e.id})" class="btn" style="background:#e74c3c;padding:6px 8px;border-radius:6px">Repay</button>` : (e.reason==="Loan repay to bank" ? `Income` : 'N/A');
+    tr.innerHTML = `<td>${escapeHtml(e.name)}</td><td>${escapeHtml(e.date)}</td><td>${escapeHtml(e.time)}</td><td>₹${(e.base||0).toFixed(2)}</td><td>${escapeHtml(e.reason)}</td><td>${escapeHtml(e.due||'')}</td><td>${action} <div style="display:inline-block;margin-left:8px;font-weight:700">₹${((e.total||e.base)||0).toFixed(2)}</div></td>`;
+    entriesTableBody.appendChild(tr);
+  });
+  let bal = 0;
+  for(const e of state.entries||[]){
+    if(e.reason === 'Loan by a member' || e.reason === 'Group expenditure') bal -= (e.total || e.base || 0);
+    else if((e.reason||'').toLowerCase().includes('repay') || /fine|hackathon/i.test(e.reason)) bal += (e.total || e.base || 0);
+  }
+  balanceText.textContent = `Total Balance: ₹${bal.toFixed(2)}`;
+  activeCount.textContent = `Active Transactions: ${(state.entries||[]).filter(x=>x.status!=='Closed').length}`;
+}
+
+// Loan calc
+function calcLoan(){
+  const amt = parseFloat(amountEl.value)||0;
+  const dur = durationEl.value;
+  if(!amt || !ROIS[dur]) { calcOut.textContent = 'Total: ₹0'; return; }
+  const { roi, days } = ROIS[dur];
+  const total = +(amt*(1+roi)).toFixed(2);
+  const due = new Date(Date.now()+days*864e5).toLocaleDateString('en-IN');
+  calcOut.textContent = `Total: ₹${total} (Due: ${due})`;
+}
+
+// Import fallback
+function importFileFallback(file){
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const parsed = JSON.parse(reader.result);
+      state = normalize(parsed);
+      saveToLocalStorage();
+      render();
+      if(confirm("Imported file. Save to shared file (if opened)?")) { if(fileHandle) saveFileToDisk(); }
+      showToast("Imported JSON");
+    }catch(e){ alert("Invalid JSON"); }
+  };
+  reader.readAsText(file);
+}
+
+// Event wiring
+loginBtn.addEventListener('click', ()=>{
+  const u = (loginUser.value||'').trim();
+  const p = (loginPass.value||'').trim();
+  if(u===USERNAME && p===PASSWORD){
+    localStorage.setItem('vaultx_logged','1');
+    loginError.textContent = '';
+    showMain();
+    loadFromLocalStorage(); render();
+  } else loginError.textContent = 'Invalid username/password';
+});
+demoBtn.addEventListener('click', ()=>{ loginUser.value = USERNAME; loginPass.value = PASSWORD; loginBtn.click(); });
+logoutBtn.addEventListener('click', ()=>{ if(confirm('Logout?')){ localStorage.removeItem('vaultx_logged'); showLogin(); } });
+
+function showLogin(){ loginOverlay.style.display='flex'; mainHeader.classList.add('hidden'); mainApp.classList.add('hidden'); }
+function showMain(){ loginOverlay.style.display='none'; mainHeader.classList.remove('hidden'); mainApp.classList.remove('hidden'); }
+
+newBtn.addEventListener('click', ()=>{ state = { entries: [], notes: "" }; fileHandle = null; filenameLabel.textContent = "No file opened"; saveToLocalStorage(); render(); showToast("New local file"); });
+openBtn.addEventListener('click', async ()=>{ if(hasFS) await openFilePicker(); else fileInput.click(); });
+saveBtn.addEventListener('click', async ()=>{ state.notes = notesEl.value || ""; await saveFileToDisk(); });
+exportBtn.addEventListener('click', ()=>{ // force download
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type:'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download=`vaultx-data-${new Date().toISOString().slice(0,10)}.json`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  showToast("Exported JSON");
+});
+importBtn.addEventListener('click', ()=> fileInput.click());
+clearBtn.addEventListener('click', ()=> { if(confirm('Clear all data?')){ state={entries:[],notes:''}; saveToLocalStorage(); if(fileHandle) saveFileToDisk(); render(); showToast('Cleared'); } });
+
+addBtn.addEventListener('click', ()=>{ addTransaction(); });
+saveNotesBtn.addEventListener('click', ()=>{ state.notes = notesEl.value || ""; saveToLocalStorage(); if(fileHandle) saveFileToDisk(); showToast('Notes saved'); });
+
+reasonEl.addEventListener('change', ()=>{ if(reasonEl.value==='Loan by a member') loanRow.classList.remove('hidden'); else { loanRow.classList.add('hidden'); durationEl.selectedIndex=0; calcOut.textContent='Total: ₹0'; }});
+amountEl.addEventListener('input', calcLoan);
+durationEl.addEventListener('change', calcLoan);
+
+fileInput.addEventListener('change', (ev)=>{ const f = ev.target.files[0]; if(!f) return importFileFallback(f); fileInput.value=''; });
+
+// polling: if user opened a file (fileHandle), poll every POLL_MS
+async function ensurePolling(){
+  if(fileHandle && !pollTimer) startPolling();
+}
+startPolling(); // start anyway (pollFile is safe if fileHandle not set)
+
+// init
+function loadFromLocalStorage(){
+  try{ const raw = localStorage.getItem('vaultx-offline'); if(raw) state = normalize(JSON.parse(raw)); }catch(e){ console.warn(e); }
+}
+(function init(){
+  if(localStorage.getItem('vaultx_logged')==='1'){ showMain(); loadFromLocalStorage(); render(); }
+  else showLogin();
+})();
+
+// expose repayEntry for inline onclick
+window.repayEntry = repayEntry;
+window.repay = repayEntry;
+
+</script>
+</body>
+</html>
